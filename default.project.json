@@ -1,0 +1,19 @@
+{
+  "name": "GemRush3D",
+  "tree": {
+    "$class": "DataModel",
+    "ServerScriptService": {
+      "$class": "ServerScriptService",
+      "BuildMap": { "$path": "src/server/BuildMap.server.lua" },
+      "GameServer": { "$path": "src/server/GameServer.server.lua" }
+    },
+    "StarterPlayer": {
+      "$class": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$class": "StarterPlayerScripts",
+        "HUD": { "$path": "src/client/HUD.client.lua" },
+        "SprintJump": { "$path": "src/client/SprintJump.client.lua" }
+      }
+    }
+  }
+}
