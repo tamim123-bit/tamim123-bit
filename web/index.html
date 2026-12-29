@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#171730">
+<title>Gem Rush 3D — Mobile Game</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height:100%; overflow:hidden; background:#171730; font-family:-apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { touch-action:none; overscroll-behavior:none; user-select:none; -webkit-user-select:none; }
+  #game-container { position:fixed; inset:0; }
+  #game-container canvas { display:block; }
+
+  /* ===== Top stats ===== */
+  #hud-top {
+    position:fixed; top:calc(10px + env(safe-area-inset-top)); left:10px; z-index:10;
+    background:rgba(15,15,30,.72); color:#fff; padding:10px 16px; border-radius:999px;
+    font-size:16px; font-weight:700; letter-spacing:.3px; backdrop-filter:blur(4px);
+    border:2px solid rgba(255,255,255,.18); pointer-events:none; white-space:nowrap;
+  }
+
+  /* ===== Top-right buttons ===== */
+  #top-btns { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:10px; z-index:10; display:flex; gap:8px; }
+  .top-btn {
+    border:none; cursor:pointer; color:#fff; font-weight:800; font-size:15px;
+    padding:11px 16px; border-radius:999px; background:#3c8bff;
+    box-shadow:0 4px 0 #2a63b8; font-family:inherit;
+  }
+  .top-btn:active { transform:translateY(3px); box-shadow:0 1px 0 #2a63b8; }
+  #btnHelp { background:#8b5cf6; box-shadow:0 4px 0 #653dbd; padding:11px 14px; }
+  #btnHelp:active { box-shadow:0 1px 0 #653dbd; }
+
+  /* ===== Toast ===== */
+  #toast {
+    position:fixed; top:calc(62px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%) translateY(-8px);
+    z-index:20; background:rgba(15,15,30,.85); color:#ffd700; font-weight:800; font-size:16px;
+    padding:10px 20px; border-radius:999px; opacity:0; pointer-events:none;
+    transition:opacity .18s, transform .18s; text-align:center; max-width:92vw;
+    border:2px solid rgba(255,215,0,.5);
+  }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* ===== Joystick ===== */
+  #joyBase {
+    position:fixed; left:18px; bottom:calc(22px + env(safe-area-inset-bottom)); z-index:10;
+    width:128px; height:128px; border-radius:50%;
+    background:rgba(255,255,255,.13); border:2px solid rgba(255,255,255,.4);
+    touch-action:none;
+  }
+  #joyKnob {
+    position:absolute; left:50%; top:50%; width:58px; height:58px; border-radius:50%;
+    background:rgba(255,255,255,.8); transform:translate(-50%,-50%);
+    box-shadow:0 3px 8px rgba(0,0,0,.35); pointer-events:none;
+  }
+
+  /* ===== Right buttons ===== */
+  #right-btns {
+    position:fixed; right:16px; bottom:calc(22px + env(safe-area-inset-bottom)); z-index:10;
+    display:flex; flex-direction:column; align-items:flex-end; gap:12px;
+  }
+  #btnSprint {
+    border:none; cursor:pointer; font-family:inherit; font-weight:800; font-size:15px;
+    padding:11px 18px; border-radius:999px; background:rgba(255,255,255,.88); color:#333;
+    box-shadow:0 4px 0 rgba(0,0,0,.25);
+  }
+  #btnSprint.on { background:#2fe06b; color:#06330f; }
+  #btnSprint:active { transform:translateY(3px); }
+  #btnJump {
+    width:88px; height:88px; border-radius:50%; border:none; cursor:pointer;
+    font-family:inherit; font-weight:900; font-size:17px; color:#4a2b00;
+    background:radial-gradient(circle at 35% 30%, #ffe259, #ff9d2e);
+    box-shadow:0 5px 0 #c46a10, 0 8px 16px rgba(0,0,0,.3); touch-action:none;
+  }
+  #btnJump:active { transform:translateY(4px); box-shadow:0 1px 0 #c46a10; }
+
+  /* ===== Death flash ===== */
+  #flash { position:fixed; inset:0; background:rgba(255,40,40,.35); opacity:0; pointer-events:none; z-index:30; transition:opacity .12s; }
+  #flash.go { opacity:1; }
+
+  /* ===== Shop ===== */
+  #shopPanel { position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.5); }
+  #shopPanel.open { display:flex; }
+  .sheet {
+    width:min(88vw, 360px); background:#23233d; border-radius:18px; padding:20px 18px; color:#fff;
+    border:2px solid rgba(255,255,255,.15); box-shadow:0 16px 40px rgba(0,0,0,.5);
+  }
+  .sheet h2 { text-align:center; font-size:24px; margin-bottom:6px; }
+  .sheet .sub { text-align:center; opacity:.75; font-size:14px; margin-bottom:12px; }
+  .buy-btn {
+    display:block; width:100%; border:none; cursor:pointer; font-family:inherit;
+    font-weight:800; font-size:16px; color:#fff; background:#3c8bff;
+    padding:15px; border-radius:12px; margin:9px 0; box-shadow:0 4px 0 #2a63b8;
+  }
+  .buy-btn:active { transform:translateY(3px); }
+  .buy-btn.maxed { background:#2fbf71; box-shadow:0 4px 0 #1e8a4f; }
+  .buy-btn.poor { background:#5a5f7a; box-shadow:0 4px 0 #3c4055; }
+  .close-btn {
+    display:block; width:100%; border:none; cursor:pointer; font-family:inherit;
+    font-weight:800; font-size:16px; color:#fff; background:#e04b4b;
+    padding:13px; border-radius:12px; margin-top:12px; box-shadow:0 4px 0 #a83232;
+  }
+  .close-btn:active { transform:translateY(3px); }
+
+  /* ===== Start overlay ===== */
+  #startOverlay {
+    position:fixed; inset:0; z-index:50; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; padding:24px;
+    background:linear-gradient(160deg, rgba(23,23,48,.96), rgba(52,34,92,.96)); color:#fff;
+  }
+  #startOverlay h1 { font-size:clamp(36px, 10vw, 56px); font-weight:900; color:#ffd700; letter-spacing:1px; text-shadow:0 4px 0 rgba(0,0,0,.35); }
+  #startOverlay .tag { font-size:clamp(15px, 4.5vw, 19px); opacity:.9; margin:8px 0 20px; }
+  #startOverlay .howto { font-size:clamp(14px, 4.2vw, 17px); line-height:2; opacity:.95; }
+  #btnPlay {
+    margin-top:26px; border:none; cursor:pointer; font-family:inherit;
+    font-size:24px; font-weight:900; color:#06330f; padding:16px 52px; border-radius:999px;
+    background:linear-gradient(#7dff9a, #2fe06b); box-shadow:0 6px 0 #1e8a4f;
+    animation:pulse 1.2s ease-in-out infinite;
+  }
+  #btnPlay:active { transform:translateY(4px); box-shadow:0 2px 0 #1e8a4f; }
+  @keyframes pulse { 0%,100%{ transform:scale(1);} 50%{ transform:scale(1.06);} }
+  #startOverlay .note { margin-top:16px; font-size:13px; opacity:.7; }
+</style>
+</head>
+<body>
+
+<div id="game-container"></div>
+
+<div id="hud-top">🪙 0 &nbsp; 💎 0 &nbsp; 🚩 Stage 1</div>
+
+<div id="top-btns">
+  <button class="top-btn" id="btnHelp">❓ Help</button>
+  <button class="top-btn" id="btnShop">🛒 Shop</button>
+</div>
+
+<div id="toast"></div>
+<div id="flash"></div>
+
+<div id="joyBase"><div id="joyKnob"></div></div>
+
+<div id="right-btns">
+  <button id="btnSprint">🏃 Sprint</button>
+  <button id="btnJump">⬆ JUMP</button>
+</div>
+
+<div id="shopPanel">
+  <div class="sheet">
+    <h2>🛒 SHOP</h2>
+    <div class="sub">Coins kharch karo, power badhao!</div>
+    <button class="buy-btn" id="buySpeed">⚡ Speed Coil</button>
+    <button class="buy-btn" id="buyJump">🦘 Jump Coil</button>
+    <button class="buy-btn" id="buyMagnet">🧲 Coin Magnet</button>
+    <button class="close-btn" id="shopClose">❌ Band Karo</button>
+  </div>
+</div>
+
+<div id="startOverlay">
+  <h1>💎 GEM RUSH 3D</h1>
+  <div class="tag">Tumhara khud ka banaya hua Roblox-style obby game — ab phone par! 📱</div>
+  <div class="howto">
+    🕹️ <b>Joystick</b> ghumao = chalno<br>
+    ⬆ <b>JUMP</b> dabao = kudna (2 baar = double jump!)<br>
+    👆 Screen par ungli ghumao = camera<br>
+    🪙 Coins aur 💎 gems collect karo<br>
+    🚩 Checkpoint par stage save hoga, 🌋 lava se bacho!
+  </div>
+  <button id="btnPlay">▶ KHELO</button>
+  <div class="note">Progress is phone me save ho jayega — bilkul free! 🎉</div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

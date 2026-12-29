@@ -2,6 +2,21 @@
 
 Ek complete 3D Roblox obby game — map code se khud banta hai, sirf Play dabao!
 
+## 📱 Mobile par khelo (Web Version) — BILKUL FREE!
+
+Roblox Studio sirf laptop/computer par chalta hai, isliye wahi game **mobile browser me chalne wala** bhi banaya hai (`web/` folder me). Sirf phone ka browser kholo aur khelo — koi download nahi, koi paisa nahi!
+
+```bash
+cd web
+python3 -m http.server 8000
+# Phir browser me kholo: http://localhost:8000
+```
+
+- 🕹️ Joystick = chalno · ⬆ JUMP button = kudna (2 baar = double jump)
+- 👆 Screen par ungli ghumao = camera · 🏃 Sprint button = tez bhagna
+- 🛒 Shop button se Speed/Jump/Magnet khareedo
+- 💾 Progress (coins, gems, stage) browser me auto-save ho jata hai
+
 ## 🎮 Gameplay
 
 | Feature | Detail |
@@ -59,6 +74,10 @@ Phir Roblox Studio me Rojo plugin se **Connect** karo — scripts auto-sync ho j
 ```
 GemRush3D/
 ├── default.project.json        # Rojo project file
+├── web/                        # 📱 Mobile web version (Three.js) — phone par khelo!
+│   ├── index.html              #   Screen, joystick, buttons, shop UI
+│   ├── game.js                 #   Pura 3D game (player, physics, coins, shop)
+│   └── three.min.js            #   Three.js engine (vendored)
 ├── src/
 │   ├── server/
 │   │   ├── BuildMap.server.lua   # 3D map builder (platforms, coins, trees...)
