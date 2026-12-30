@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pixel Grove Quest — 2.5D Pixel Art Game</title>
+<meta name="description" content="A fully 2.5D isometric pixel-art adventure. Collect all 12 crystals in the grove!">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: #14240f radial-gradient(ellipse at center, #1d3315 0%, #0d1a09 100%);
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Press Start 2P', 'Courier New', monospace;
+    color: #fff;
+    overflow: hidden;
+    padding: 10px;
+  }
+  #wrap {
+    position: relative;
+    width: min(98vw, 1000px);
+    aspect-ratio: 16 / 9;
+    border: 4px solid #0b1f08;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0,0,0,.65), 0 0 0 4px #2b7a2e;
+    touch-action: none;
+    background: #2b7a2e;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas#game {
+    width: 100%; height: 100%;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  #vignette {
+    position: absolute; inset: 0; pointer-events: none; z-index: 3;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.38) 100%);
+  }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 10px; z-index: 5; pointer-events: none;
+  }
+  #hudLeft { display: flex; gap: 8px; flex-wrap: wrap; }
+  #hudLeft span {
+    background: rgba(0,0,0,.55);
+    border: 2px solid rgba(255,255,255,.28);
+    padding: 7px 10px;
+    font-size: clamp(8px, 1.6vw, 13px);
+    text-shadow: 2px 2px 0 #000;
+  }
+  #hudRight { display: flex; gap: 8px; align-items: flex-start; }
+  #minimap {
+    width: clamp(54px, 12vw, 96px); height: auto;
+    border: 3px solid rgba(255,255,255,.45);
+    background: #2f9e44;
+    image-rendering: pixelated;
+  }
+  #muteBtn {
+    pointer-events: auto;
+    font-family: inherit; font-size: clamp(10px, 2vw, 16px);
+    background: rgba(0,0,0,.55); color: #fff;
+    border: 2px solid rgba(255,255,255,.28);
+    padding: 6px 8px; cursor: pointer;
+  }
+  #muteBtn:active { transform: scale(.92); }
+  #hint {
+    position: absolute; bottom: 10px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,.55);
+    border: 2px solid rgba(255,255,255,.2);
+    padding: 7px 12px;
+    font-size: clamp(7px, 1.4vw, 11px);
+    z-index: 5; white-space: nowrap;
+    transition: opacity 1s;
+  }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 10;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: clamp(10px, 2.4vh, 20px);
+    background: rgba(8, 22, 6, .58);
+    text-align: center; padding: 20px;
+  }
+  .banner {
+    background: #ffd43b; color: #111;
+    padding: 10px 16px;
+    font-size: clamp(9px, 2.1vw, 17px);
+    border: 4px solid #111;
+    box-shadow: 6px 6px 0 #111;
+    transform: rotate(-2deg);
+    line-height: 1.5;
+  }
+  .overlay h1 {
+    font-size: clamp(20px, 5vw, 46px);
+    line-height: 1.35;
+    text-shadow: 4px 4px 0 #1e6b30, 8px 8px 0 rgba(0,0,0,.45);
+  }
+  .overlay .sub { font-size: clamp(9px, 1.8vw, 14px); line-height: 1.9; text-shadow: 2px 2px 0 #000; }
+  .overlay .controls { font-size: clamp(8px, 1.5vw, 12px); opacity: .85; line-height: 1.8; }
+  #winStats { font-size: clamp(10px, 2vw, 16px); line-height: 2.1; text-shadow: 2px 2px 0 #000; }
+  .bigBtn {
+    font-family: inherit;
+    font-size: clamp(12px, 2.4vw, 20px);
+    background: #40c057; color: #fff;
+    border: 4px solid #14532d;
+    padding: 14px 28px;
+    cursor: pointer;
+    box-shadow: 0 7px 0 #14532d;
+    transition: transform .05s, box-shadow .05s;
+    text-shadow: 2px 2px 0 rgba(0,0,0,.35);
+  }
+  .bigBtn:hover { background: #51cf66; }
+  .bigBtn:active { transform: translateY(5px); box-shadow: 0 2px 0 #14532d; }
+
+  /* ---------- Joystick ---------- */
+  #joyBase {
+    position: absolute; z-index: 6; pointer-events: none;
+    width: 92px; height: 92px;
+    border: 3px solid rgba(255,255,255,.5);
+    border-radius: 50%;
+    background: rgba(255,255,255,.12);
+    transform: translate(-50%, -50%);
+  }
+  #joyKnob {
+    position: absolute; left: 50%; top: 50%;
+    width: 38px; height: 38px; border-radius: 50%;
+    background: rgba(255,255,255,.75);
+    border: 2px solid rgba(0,0,0,.3);
+    transform: translate(-50%, -50%);
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="480" height="270"></canvas>
+  <div id="vignette"></div>
+
+  <div id="hud" class="hidden">
+    <div id="hudLeft">
+      <span id="gemCount">💎 0/12</span>
+      <span id="timer">⏱ 0:00</span>
+      <span id="score">⭐ 0</span>
+    </div>
+    <div id="hudRight">
+      <canvas id="minimap" width="96" height="96"></canvas>
+      <button id="muteBtn" title="Sound on/off (M)">🔊</button>
+    </div>
+  </div>
+  <div id="hint" class="hidden">WASD / Arrow Keys se chalo • SHIFT = daudo • Touch joystick bhi hai</div>
+
+  <div id="titleScreen" class="overlay">
+    <div class="banner">MY PIXEL ART GAME IS SECRETLY 2.5D!</div>
+    <h1>PIXEL GROVE<br>QUEST</h1>
+    <p class="sub">Isometric 2.5D pixel-art adventure.<br>Grove ke saare <b>12 crystals</b> collect karo aur jeeto!</p>
+    <button id="playBtn" class="bigBtn">▶ PLAY KARO</button>
+    <p class="controls">⌨️ WASD / Arrow Keys &nbsp;•&nbsp; 🏃 SHIFT = Run<br>📱 Touch / Mouse drag = Joystick &nbsp;•&nbsp; P = Pause &nbsp;•&nbsp; M = Mute</p>
+  </div>
+
+  <div id="winScreen" class="overlay hidden">
+    <h1>🎉 JEET GAYE!</h1>
+    <p id="winStats"></p>
+    <button id="againBtn" class="bigBtn">↻ PHIR SE KHELO</button>
+  </div>
+
+  <div id="pauseScreen" class="overlay hidden">
+    <h1>⏸ PAUSED</h1>
+    <button id="resumeBtn" class="bigBtn">▶ RESUME</button>
+  </div>
+
+  <div id="joyBase" class="hidden"><div id="joyKnob"></div></div>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   PIXEL GROVE QUEST — a fully 2.5D isometric pixel-art game
+   2.5D = 2D sprites + real depth: isometric projection,
+   painter's-algorithm depth sorting, height & soft shadows.
+   ============================================================ */
+
+// ---------- Config ----------
+const VW = 480, VH = 270;                 // internal (low) resolution -> chunky pixels
+const WW = 44, WH = 44;                   // world size in tiles
+const OX = (WH - 1) * 16;                 // iso origin offset
+const WORLD_PX_W = (WW + WH - 1) * 16;
+const WORLD_PX_H = (WW + WH) * 8;
+const GEM_TOTAL = 12;
+const PLAYER_SPEED = 3.4;                 // tiles per second
+
+// ---------- DOM ----------
+const wrap = document.getElementById('wrap');
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const mm = document.getElementById('minimap');
+const mmx = mm.getContext('2d');
+const gemEl = document.getElementById('gemCount');
+const timerEl = document.getElementById('timer');
+const scoreEl = document.getElementById('score');
+const muteBtn = document.getElementById('muteBtn');
+const joyBase = document.getElementById('joyBase');
+const joyKnob = document.getElementById('joyKnob');
+
+// ---------- Helpers ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const irand = (a, b) => Math.floor(rand(a, b + 1));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+const key = (x, y) => x + ',' + y;
+function iso(x, y) { return { x: (x - y) * 16 + OX, y: (x + y) * 8 }; }
+function hash2(x, y) {
+  let h = (x * 374761393 + y * 668265263) ^ 0x5bf03635;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+}
+function fmtTime(s) {
+  const m = Math.floor(s / 60), ss = Math.floor(s % 60);
+  return m + ':' + (ss < 10 ? '0' : '') + ss;
+}
+
+// ---------- Pixel-art sprites (string maps) ----------
+function makeSprite(map, pal) {
+  const w = Math.max.apply(null, map.map(r => r.length));
+  const h = map.length;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ch = map[y][x] || '.';
+      if (ch === '.' || ch === ' ') continue;
+      g.fillStyle = pal[ch] || '#f0f';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  return c;
+}
+function flipSprite(src) {
+  const c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d');
+  g.translate(src.width, 0); g.scale(-1, 1);
+  g.drawImage(src, 0, 0);
+  return c;
+}
+
+const TREE_MAP = [
+  ".........DD.........",
+  ".......DDGGDD.......",
+  ".....DDGGGGGGDD.....",
+  "....DGGGLLGGGGD.....",
+  "...DGGGLLGGGLGGD....",
+  "...DGGGGGGGGGGGGD...",
+  "..DGGGLGGGGGGGGGD...",
+  "..DGGGGGGGLGGGGGGD..",
+  "..DGGGGGGGGGGGGGGD..",
+  "..DGLGGGGGGGGGGGGD..",
+  "...DGGGGGLGGGGGGD...",
+  "...DGGGGGGGGGGGGD...",
+  "....DDGGGGGGGGDD....",
+  "......DDDDDDDD......",
+  ".........TTTT.......",
+  "........TTTTTT......",
+  "........TTTTTT......",
+  ".......TTTTTTTT.....",
+  ".......TTTTTTTT.....",
+  "......TTTTTTTTTT....",
+  ".....TTTTTTTTTTTT...",
+  ".....TTTTTTTTTTTT...",
+  "....TTTTTTTTTTTTTT..",
+  "....TTTTTTTTTTTTTT.."
+];
+const TREE_PAL = { D: '#1e6b30', G: '#2f9e44', L: '#8ce99a', T: '#ced4da' };
+
+const ROCK_MAP = [
+  ".....OOOOOO.....",
+  "....OOOOOOOO....",
+  "...OOOOOOOOOO...",
+  "..GGGGGGGGGGGG..",
+  ".GGGGGGGGGGGGGG.",
+  ".GGGLGGGGGGGGGG.",
+  "GGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGG",
+  ".GGGGGGGGGGGGGG.",
+  "..GGGGGGGGGGGG.."
+];
+const ROCK_PAL = { O: '#fab005', G: '#868e96', L: '#dee2e6' };
+
+const CRYSTAL_MAP = [
+  "....B....",
+  "...BBB...",
+  "...BLB...",
+  "..BBLBB..",
+  "..BBBLB..",
+  ".BBLBBBL.",
+  ".BBBBLBB.",
+  ".BBBLBBB.",
+  "..BBBLBB.",
+  "..BBBBLB.",
+  "...BBBL..",
+  "...BBBB..",
+  "....BB..."
+];
+const CRYSTAL_PAL = { B: '#339af0', L: '#a5d8ff' };
+
+const GEM_MAP = [
+  ".....GG.....",
+  "....GWWG....",
+  "...GWGGWG...",
+  "..GWGGGGWG..",
+  ".GWGGGGGGWG.",
+  ".GGGGGGGGGG.",
+  "..GGGGGGGG..",
+  "...GGGGGG...",
+  "....GGGG....",
+  ".....GG....."
+];
+const GEM_PAL = { G: '#ffd43b', W: '#fff3bf' };
+
+const BUSH_MAP = [
+  "....DDDDDD....",
+  "..DDGGGGGGDD..",
+  ".DGGGLGGGGGGD.",
+  ".DGGGGGGGGGGD.",
+  "DGGGGGLGGGGGGD",
+  "DGGGGGGGGGGGGD",
+  ".DDDDDDDDDDDD."
+];
+const BUSH_PAL = { D: '#2b8a3e', G: '#40c057', L: '#8ce99a' };
+
+const SLIME_MAP = [
+  "...GGGGGG...",
+  "..GGGGGGGG..",
+  ".GGLGGGGGGG.",
+  ".GGGGGGGGGG.",
+  ".GKGKGGKGKG.",
+  ".GGGGGGGGGG.",
+  "..GGGGGGGG.."
+];
+const SLIME_PAL = { G: '#51cf66', L: '#b2f2bb', K: '#212529' };
+
+const PLAYER_MAP = [
+  ".....AA.....",
+  ".....AA.....",
+  "....WWWW....",
+  "...WWWWWW...",
+  "..WWWWWWWW..",
+  "..WKKWWKKW..",
+  "..WWWWWWWW..",
+  "...WWWWWW...",
+  "...WWWWWW...",
+  "..WWWWWWWW..",
+  "..WWWWWWWW..",
+  "...WWWWWW...",
+  "..FF.WW.FF..",
+  "..FF....FF.."
+];
+const PLAYER_B_MAP = PLAYER_MAP.slice(0, 12).concat([
+  "...FF..FF...",
+  "..FF....FF.."
+]);
+const PLAYER_PAL = { A: '#69db7c', W: '#f8f9fa', K: '#212529', F: '#adb5bd' };
+
+const SPR = {};
+SPR.tree = makeSprite(TREE_MAP, TREE_PAL);
+SPR.tree2 = flipSprite(SPR.tree);
+SPR.rock = makeSprite(ROCK_MAP, ROCK_PAL);
+SPR.crystal = makeSprite(CRYSTAL_MAP, CRYSTAL_PAL);
+SPR.bush = makeSprite(BUSH_MAP, BUSH_PAL);
+SPR.gem = makeSprite(GEM_MAP, GEM_PAL);
+SPR.slime = makeSprite(SLIME_MAP, SLIME_PAL);
+SPR.playerA = makeSprite(PLAYER_MAP, PLAYER_PAL);
+SPR.playerB = makeSprite(PLAYER_B_MAP, PLAYER_PAL);
+
+// ---------- Game state ----------
+let tiles = [], occupied = new Set(), solid = new Set(), decor = [];
+let objects = [], gems = [], slimes = [], butterflies = [];
+let particles = [], floaters = [], sparkles = [];
+let groundCanvas = null;
+let spawn = { x: Math.floor(WW / 2), y: Math.floor(WH / 2) };
+let player = { x: spawn.x + 0.5, y: spawn.y + 0.5, face: 1, anim: 0, moving: false, stepT: 0 };
+let cam = { x: 0, y: 0 };
+let state = 'title'; // title | playing | paused | won
+let score = 0, collected = 0, elapsed = 0, shake = 0, time = 0, sparkleT = 0;
+let best = 0;
+try { best = parseInt(localStorage.getItem('pgq_best') || '0', 10) || 0; } catch (e) { best = 0; }
+
+// ---------- Audio (tiny WebAudio synth) ----------
+let AC = null, muted = false;
+function initAudio() {
+  if (!AC) {
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
+  }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function sfx(freq, dur, type, vol, delay) {
+  if (!AC || muted) return;
+  dur = dur || 0.08; type = type || 'square'; vol = vol || 0.12; delay = delay || 0;
+  const t0 = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function collectSfx() { sfx(880, 0.07); sfx(1318, 0.14, 'square', 0.12, 0.06); }
+function stepSfx() { sfx(160, 0.04, 'triangle', 0.04); }
+function winSfx() { [523, 659, 784, 1046, 1318].forEach((f, i) => sfx(f, 0.16, 'square', 0.12, i * 0.11)); }
+function startSfx() { [392, 523, 659].forEach((f, i) => sfx(f, 0.1, 'square', 0.1, i * 0.08)); }
+
+// ---------- World generation ----------
+function freeTile(minSpawnDist) {
+  for (let i = 0; i < 250; i++) {
+    const x = irand(1, WW - 2), y = irand(1, WH - 2);
+    if (tiles[y][x] === 'path') continue;
+    if (occupied.has(key(x, y))) continue;
+    if (dist(x, y, spawn.x, spawn.y) < minSpawnDist) continue;
+    return { x, y };
+  }
+  return null;
+}
+
+function genPath() {
+  let x = 0, y = irand(6, WH - 7);
+  while (x < WW - 1) {
+    tiles[y][x] = 'path';
+    const r = Math.random();
+    if (r < 0.6) x++;
+    else if (r < 0.8) y = clamp(y - 1, 1, WH - 2);
+    else y = clamp(y + 1, 1, WH - 2);
+    if (Math.random() < 0.3) x++;
+  }
+  tiles[y][x] = 'path';
+  // spawn clearing
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const px = spawn.x + dx, py = spawn.y + dy;
+      if (px >= 0 && py >= 0 && px < WW && py < WH) tiles[py][px] = 'path';
+    }
+  }
+}
+
+function placeObjects() {
+  const defs = [
+    { type: 'tree', n: 26, spr: SPR.tree, block: true, shR: 16 },
+    { type: 'tree', n: 10, spr: SPR.tree2, block: true, shR: 16 },
+    { type: 'rock', n: 10, spr: SPR.rock, block: true, shR: 11 },
+    { type: 'crystal', n: 8, spr: SPR.crystal, block: true, shR: 6 },
+    { type: 'bush', n: 14, spr: SPR.bush, block: false, shR: 9 }
+  ];
+  for (const d of defs) {
+    for (let i = 0; i < d.n; i++) {
+      const t = freeTile(3);
+      if (!t) continue;
+      occupied.add(key(t.x, t.y));
+      if (d.block) solid.add(key(t.x, t.y));
+      objects.push({
+        type: d.type, x: t.x + 0.5, y: t.y + 0.5, tx: t.x, ty: t.y,
+        spr: d.spr, shR: d.shR, flip: Math.random() < 0.5
+      });
+    }
+  }
+}
+
+function placeGems() {
+  let guard = 0;
+  while (gems.length < GEM_TOTAL && guard++ < 3000) {
+    const t = freeTile(5);
+    if (!t) continue;
+    if (gems.some(g => dist(g.x, g.y, t.x + 0.5, t.y + 0.5) < 7)) continue;
+    gems.push({ x: t.x + 0.5, y: t.y + 0.5, taken: false, phase: rand(0, 6.28) });
+  }
+}
+
+function placeSlimes() {
+  for (let i = 0; i < 5; i++) {
+    const t = freeTile(4);
+    if (!t) continue;
+    slimes.push({ x: t.x + 0.5, y: t.y + 0.5, tx: t.x + 0.5, ty: t.y + 0.5, wait: rand(0, 2), hop: rand(0, 6) });
+  }
+}
+
+function genDecor() {
+  decor = [];
+  const kinds = ['flower', 'tuft', 'pebble'];
+  const colors = ['#ff6b9d', '#ffd43b', '#ffffff', '#b197fc', '#ff922b'];
+  for (let i = 0; i < 140; i++) {
+    const x = irand(0, WW - 1), y = irand(0, WH - 1);
+    if (tiles[y][x] === 'path') continue;
+    if (occupied.has(key(x, y))) continue;
+    decor.push({
+      x: x + rand(0.2, 0.8), y: y + rand(0.2, 0.8),
+      kind: kinds[irand(0, 2)], color: colors[irand(0, colors.length - 1)]
+    });
+  }
+}
+
+function diamond(g, cx, cy, fill) {
+  g.fillStyle = fill;
+  g.beginPath();
+  g.moveTo(cx, cy - 8);
+  g.lineTo(cx + 16, cy);
+  g.lineTo(cx, cy + 8);
+  g.lineTo(cx - 16, cy);
+  g.closePath();
+  g.fill();
+}
+
+function bakeGround() {
+  groundCanvas = document.createElement('canvas');
+  groundCanvas.width = WORLD_PX_W;
+  groundCanvas.height = WORLD_PX_H;
+  const g = groundCanvas.getContext('2d');
+  g.fillStyle = '#2b7a2e';
+  g.fillRect(0, 0, WORLD_PX_W, WORLD_PX_H);
+
+  const greens = ['#57b84a', '#4fae43', '#5fc252', '#55b347', '#4cab40'];
+  for (let y = 0; y < WH; y++) {
+    for (let x = 0; x < WW; x++) {
+      const c = iso(x + 0.5, y + 0.5);
+      const isPath = tiles[y][x] === 'path';
+      diamond(g, c.x, c.y, isPath ? '#e8d29a' : greens[Math.floor(hash2(x, y) * greens.length)]);
+      const n = isPath ? 4 : 6;
+      for (let i = 0; i < n; i++) {
+        const dx = rand(-13, 13), dy = rand(-6, 6);
+        if (Math.abs(dx) / 16 + Math.abs(dy) / 8 > 0.85) continue;
+        g.fillStyle = isPath
+          ? (Math.random() < 0.5 ? '#d9bd7f' : '#f2e2b0')
+          : (Math.random() < 0.5 ? '#3f9e38' : '#6fca5f');
+        g.fillRect(Math.round(c.x + dx), Math.round(c.y + dy), 1, 1);
+      }
+    }
+  }
+
+  // ground decor: flowers, grass tufts, pebbles
+  for (const d of decor) {
+    const c = iso(d.x, d.y);
+    if (d.kind === 'flower') {
+      g.fillStyle = d.color;
+      g.fillRect(Math.round(c.x), Math.round(c.y), 2, 2);
+      g.fillStyle = '#fff8d6';
+      g.fillRect(Math.round(c.x), Math.round(c.y), 1, 1);
+    } else if (d.kind === 'tuft') {
+      g.fillStyle = '#2f9e44';
+      g.fillRect(Math.round(c.x) - 2, Math.round(c.y) - 2, 1, 3);
+      g.fillRect(Math.round(c.x), Math.round(c.y) - 3, 1, 4);
+      g.fillRect(Math.round(c.x) + 2, Math.round(c.y) - 2, 1, 3);
+    } else {
+      g.fillStyle = '#9aa5ad';
+      g.fillRect(Math.round(c.x), Math.round(c.y), 2, 1);
+    }
+  }
+
+  // baked soft shadows under tall objects (2.5D depth cue)
+  for (const o of objects) {
+    if (!o.shR) continue;
+    const c = iso(o.x, o.y);
+    g.fillStyle = 'rgba(0,0,0,0.20)';
+    g.beginPath();
+    g.ellipse(c.x + 5, c.y + 2, o.shR, o.shR * 0.45, 0, 0, 6.29);
+    g.fill();
+  }
+}
+
+function genWorld() {
+  tiles = Array.from({ length: WH }, () => Array(WW).fill('grass'));
+  occupied = new Set(); solid = new Set();
+  objects = []; gems = []; slimes = []; butterflies = [];
+  particles = []; floaters = []; sparkles = [];
+  spawn = { x: Math.floor(WW / 2), y: Math.floor(WH / 2) };
+  genPath();
+  placeObjects();
+  placeGems();
+  placeSlimes();
+  genDecor();
+  const bcols = ['#ffa94d', '#da77f2', '#4dabf7'];
+  for (let i = 0; i < 3; i++) {
+    butterflies.push({ x: rand(4, WW - 4), y: rand(4, WH - 4), phase: rand(0, 6.28), color: bcols[i] });
+  }
+  player.x = spawn.x + 0.5; player.y = spawn.y + 0.5;
+  player.face = 1; player.anim = 0; player.moving = false;
+  const c = iso(player.x, player.y);
+  cam.x = c.x; cam.y = c.y;
+  bakeGround();
+}
+
+// ---------- Particles & floaters ----------
+function burst(x, y, colors, n) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, 6.28), sp = rand(0.5, 2.2);
+    particles.push({
+      x, y: y - 0.3,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1,
+      life: rand(0.4, 0.9), max: 0.9,
+      color: colors[irand(0, colors.length - 1)], size: irand(1, 2)
+    });
+  }
+}
+function spawnDust() {
+  particles.push({
+    x: player.x + rand(-0.2, 0.2), y: player.y + 0.2,
+    vx: rand(-0.2, 0.2), vy: rand(-0.1, 0.1),
+    life: 0.35, max: 0.35, color: '#c0d8a8', size: 1
+  });
+}
+
+// ---------- Movement & collision ----------
+function moveAxis(vx, vy, dt) {
+  if (vx !== 0) {
+    const nx = clamp(player.x + vx * dt, 0.6, WW - 0.6);
+    if (!solid.has(key(Math.floor(nx), Math.floor(player.y)))) player.x = nx;
+  }
+  if (vy !== 0) {
+    const ny = clamp(player.y + vy * dt, 0.6, WH - 0.6);
+    if (!solid.has(key(Math.floor(player.x), Math.floor(ny)))) player.y = ny;
+  }
+}
+
+function collectGem(g) {
+  g.taken = true;
+  collected++;
+  score += 100;
+  burst(g.x, g.y, ['#ffd43b', '#fff3bf', '#fab005', '#ffffff'], 14);
+  floaters.push({ x: g.x, y: g.y - 0.5, text: '+100', life: 1 });
+  shake = 2.5;
+  collectSfx();
+  updateHUD();
+  if (collected >= GEM_TOTAL) winGame();
+}
+
+function winGame() {
+  state = 'won';
+  const bonus = Math.max(0, Math.round(1800 - elapsed * 15));
+  score += bonus;
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('pgq_best', String(best)); } catch (e) {}
+  }
+  document.getElementById('winStats').innerHTML =
+    '⏱ Time: <b>' + fmtTime(elapsed) + '</b><br>' +
+    '⭐ Score: <b>' + score + '</b> (time bonus +' + bonus + ')<br>' +
+    '🏆 Best: <b>' + best + '</b>';
+  document.getElementById('winScreen').classList.remove('hidden');
+  winSfx();
+  for (let i = 0; i < 3; i++) {
+    burst(player.x + rand(-2, 2), player.y + rand(-1, 1),
+      ['#ffd43b', '#ff6b9d', '#4dabf7', '#69db7c', '#ffffff'], 20);
+  }
+}
+
+// ---------- Update ----------
+function update(dt) {
+  time += dt;
+
+  // --- input -> screen vector -> world vector (inverse iso) ---
+  let ix = 0, iy = 0;
+  if (state === 'playing') {
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) ix -= 1;
+    if (keys.has('ArrowRight') || keys.has('KeyD')) ix += 1;
+    if (keys.has('ArrowUp') || keys.has('KeyW')) iy -= 1;
+    if (keys.has('ArrowDown') || keys.has('KeyS')) iy += 1;
+    if (joy.active) { ix = joy.dx; iy = joy.dy; }
+    const len = Math.hypot(ix, iy);
+    if (len > 1) { ix /= len; iy /= len; }
+    const wx = (ix / 16 + iy / 8) / 2;
+    const wy = (iy / 8 - ix / 16) / 2;
+    const wl = Math.hypot(wx, wy);
+    player.moving = wl > 0.05;
+    if (player.moving) {
+      const run = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 1.6 : 1;
+      const vx = wx / wl * PLAYER_SPEED * run;
+      const vy = wy / wl * PLAYER_SPEED * run;
+      moveAxis(vx, 0, dt);
+      moveAxis(0, vy, dt);
+      if (vx > 0.2) player.face = 1;
+      else if (vx < -0.2) player.face = -1;
+      player.anim += dt;
+      player.stepT -= dt;
+      if (player.stepT <= 0) {
+        player.stepT = run > 1 ? 0.18 : 0.28;
+        stepSfx();
+        spawnDust();
+      }
+    }
+    elapsed += dt;
+  }
+
+  // --- camera (attract-mode pan on title screen) ---
+  let target;
+  if (state === 'title') {
+    const c = iso(WW / 2, WH / 2);
+    target = { x: c.x + Math.sin(time * 0.13) * 260, y: c.y + Math.cos(time * 0.09) * 90 };
+  } else {
+    target = iso(player.x, player.y);
+  }
+  cam.x += (target.x - cam.x) * Math.min(1, dt * 4);
+  cam.y += (target.y - cam.y) * Math.min(1, dt * 4);
+  cam.x = clamp(cam.x, VW / 2, WORLD_PX_W - VW / 2);
+  cam.y = clamp(cam.y, VH / 2, WORLD_PX_H - VH / 2);
+  if (shake > 0) shake = Math.max(0, shake - dt * 8);
+
+  // --- slimes wander ---
+  for (const s of slimes) {
+    if (s.wait > 0) { s.wait -= dt; s.hop += dt * 2; continue; }
+    const d = dist(s.x, s.y, s.tx, s.ty);
+    if (d < 0.2) {
+      s.wait = rand(1, 3);
+      for (let i = 0; i < 10; i++) {
+        const nx = clamp(s.x + rand(-6, 6), 1, WW - 2);
+        const ny = clamp(s.y + rand(-6, 6), 1, WH - 2);
+        if (!solid.has(key(Math.floor(nx), Math.floor(ny)))) { s.tx = nx; s.ty = ny; break; }
+      }
+    } else {
+      s.x += (s.tx - s.x) / d * 0.9 * dt;
+      s.y += (s.ty - s.y) / d * 0.9 * dt;
+      s.hop += dt * 7;
+    }
+  }
+
+  // --- butterflies ---
+  for (const b of butterflies) {
+    b.x = clamp(b.x + Math.sin(time * 0.7 + b.phase) * 0.5 * dt, 2, WW - 2);
+    b.y = clamp(b.y + Math.cos(time * 0.5 + b.phase * 2) * 0.5 * dt, 2, WH - 2);
+  }
+
+  // --- ambient sparkles (the little "+" twinkles) ---
+  sparkleT -= dt;
+  if (sparkleT <= 0) {
+    sparkleT = 0.25;
+    sparkles.push({
+      x: clamp(player.x + rand(-9, 9), 1, WW - 1),
+      y: clamp(player.y + rand(-9, 9), 1, WH - 1),
+      life: rand(0.5, 1), max: 1,
+      color: Math.random() < 0.5 ? '#ffffff' : '#ffe066'
+    });
+  }
+  for (let i = sparkles.length - 1; i >= 0; i--) {
+    sparkles[i].life -= dt;
+    if (sparkles[i].life <= 0) sparkles.splice(i, 1);
+  }
+
+  // --- particles ---
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    p.vy += 3 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+  }
+
+  // --- floaters ---
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i];
+    f.life -= dt;
+    f.y -= dt * 0.8;
+    if (f.life <= 0) floaters.splice(i, 1);
+  }
+
+  // --- gem pickup ---
+  if (state === 'playing') {
+    for (const g of gems) {
+      if (!g.taken && dist(player.x, player.y, g.x, g.y) < 0.55) collectGem(g);
+    }
+  }
+}
+
+// ---------- Draw ----------
+function shadow(x, y, rx, ry) {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, 6.29);
+  ctx.fill();
+}
+function drawSprite(spr, x, y, flip) {
+  const w = spr.width, h = spr.height;
+  if (flip) {
+    ctx.save();
+    ctx.translate(Math.round(x), 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(spr, -Math.round(w / 2), Math.round(y - h + 4));
+    ctx.restore();
+  } else {
+    ctx.drawImage(spr, Math.round(x - w / 2), Math.round(y - h + 4));
+  }
+}
+function drawButterfly(x, y, color, flap) {
+  const w = 2 + Math.abs(Math.sin(flap)) * 2;
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x - w - 1), Math.round(y - 1), w, 2);
+  ctx.fillRect(Math.round(x + 1), Math.round(y - 1), w, 2);
+  ctx.fillStyle = '#212529';
+  ctx.fillRect(Math.round(x), Math.round(y - 2), 1, 4);
+}
+
+function drawItem(it) {
+  const ox = it.o ? it.o.x : player.x;
+  const oy = it.o ? it.o.y : player.y;
+  const p = iso(ox, oy);
+  if (it.kind === 'obj') {
+    drawSprite(it.o.spr, p.x, p.y, it.o.flip);
+  } else if (it.kind === 'gem') {
+    const g = it.o;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4 + g.phase);
+    ctx.globalAlpha = 0.25 + 0.2 * pulse;
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 6, 9 + 2 * pulse, 0, 6.29);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    drawSprite(SPR.gem, p.x, p.y - 3 + Math.sin(time * 3 + g.phase) * 1.5, false);
+  } else if (it.kind === 'slime') {
+    shadow(p.x, p.y, 6, 2.5);
+    const hop = Math.abs(Math.sin(it.o.hop)) * 3;
+    drawSprite(SPR.slime, p.x, p.y - hop, false);
+  } else if (it.kind === 'player') {
+    shadow(p.x, p.y, 6, 2.5);
+    const bob = player.moving
+      ? Math.abs(Math.sin(player.anim * 10)) * 1.5
+      : Math.sin(time * 2) * 0.5;
+    const frame = (player.moving && Math.floor(player.anim * 6) % 2 === 0)
+      ? SPR.playerB : SPR.playerA;
+    drawSprite(frame, p.x, p.y - bob, player.face < 0);
+  } else if (it.kind === 'bfly') {
+    const b = it.o;
+    const h = 12 + Math.sin(time * 2 + b.phase) * 3;
+    drawButterfly(p.x, p.y - h, b.color, time * 14 + b.phase);
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#2b7a2e';
+  ctx.fillRect(0, 0, VW, VH);
+  const shx = shake > 0 ? rand(-shake, shake) : 0;
+  const shy = shake > 0 ? rand(-shake, shake) : 0;
+  ctx.save();
+  ctx.translate(Math.round(VW / 2 - cam.x + shx), Math.round(VH / 2 - cam.y + shy));
+
+  if (groundCanvas) ctx.drawImage(groundCanvas, 0, 0);
+
+  // 2.5D depth sorting (painter's algorithm): draw far -> near by (x + y)
+  const list = [];
+  for (const o of objects) list.push({ d: o.x + o.y, kind: 'obj', o });
+  for (const g of gems) if (!g.taken) list.push({ d: g.x + g.y, kind: 'gem', o: g });
+  for (const s of slimes) list.push({ d: s.x + s.y, kind: 'slime', o: s });
+  list.push({ d: player.x + player.y, kind: 'player' });
+  for (const b of butterflies) list.push({ d: b.x + b.y, kind: 'bfly', o: b });
+  list.sort((a, b) => a.d - b.d);
+  for (const it of list) drawItem(it);
+
+  // sparkles
+  for (const s of sparkles) {
+    const p = iso(s.x, s.y);
+    const a = s.life / s.max;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = s.color;
+    const sz = 2 + (1 - a) * 2;
+    ctx.fillRect(p.x - sz, p.y - 0.5, sz * 2, 1);
+    ctx.fillRect(p.x - 0.5, p.y - sz, 1, sz * 2);
+    ctx.globalAlpha = 1;
+  }
+
+  // particles
+  for (const pt of particles) {
+    const p = iso(pt.x, pt.y);
+    ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), pt.size, pt.size);
+    ctx.globalAlpha = 1;
+  }
+
+  // floating score text
+  ctx.font = 'bold 8px monospace';
+  ctx.textAlign = 'center';
+  for (const f of floaters) {
+    const p = iso(f.x, f.y);
+    ctx.globalAlpha = Math.min(1, f.life * 2);
+    ctx.fillStyle = '#000';
+    ctx.fillText(f.text, p.x + 1, p.y + 1);
+    ctx.fillStyle = '#ffd43b';
+    ctx.fillText(f.text, p.x, p.y);
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.restore();
+  drawMinimap();
+}
+
+function drawMinimap() {
+  const s = 96 / WW;
+  mmx.fillStyle = '#2f9e44';
+  mmx.fillRect(0, 0, 96, 96);
+  for (let y = 0; y < WH; y++) {
+    for (let x = 0; x < WW; x++) {
+      if (tiles[y][x] === 'path') {
+        mmx.fillStyle = '#e8d29a';
+        mmx.fillRect(x * s, y * s, s, s);
+      }
+    }
+  }
+  mmx.fillStyle = '#1e6b30';
+  for (const o of objects) {
+    if (o.type === 'tree') mmx.fillRect(o.tx * s, o.ty * s, s, s);
+  }
+  mmx.fillStyle = '#4dabf7';
+  for (const g of gems) {
+    if (!g.taken) mmx.fillRect(g.x * s - 1, g.y * s - 1, 3, 3);
+  }
+  mmx.fillStyle = '#fff';
+  mmx.fillRect(player.x * s - 1.5, player.y * s - 1.5, 3, 3);
+  mmx.strokeStyle = '#000';
+  mmx.strokeRect(player.x * s - 1.5, player.y * s - 1.5, 3, 3);
+}
+
+// ---------- Input ----------
+const keys = new Set();
+window.addEventListener('keydown', e => {
+  initAudio();
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'Enter' && (state === 'title' || state === 'won')) startGame();
+});
+window.addEventListener('keyup', e => keys.delete(e.code));
+
+const joy = { active: false, id: null, bx: 0, by: 0, dx: 0, dy: 0 };
+canvas.addEventListener('pointerdown', e => {
+  initAudio();
+  if (state !== 'playing') return;
+  const r = wrap.getBoundingClientRect();
+  joy.active = true;
+  joy.id = e.pointerId;
+  joy.bx = e.clientX - r.left;
+  joy.by = e.clientY - r.top;
+  joy.dx = 0; joy.dy = 0;
+  joyBase.classList.remove('hidden');
+  joyBase.style.left = joy.bx + 'px';
+  joyBase.style.top = joy.by + 'px';
+  joyKnob.style.transform = 'translate(-50%,-50%)';
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+});
+canvas.addEventListener('pointermove', e => {
+  if (!joy.active || e.pointerId !== joy.id) return;
+  const r = wrap.getBoundingClientRect();
+  let dx = (e.clientX - r.left) - joy.bx;
+  let dy = (e.clientY - r.top) - joy.by;
+  const len = Math.hypot(dx, dy), max = 40;
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  joy.dx = dx / max;
+  joy.dy = dy / max;
+  joyKnob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+});
+function joyEnd(e) {
+  if (e.pointerId !== joy.id) return;
+  joy.active = false;
+  joy.dx = 0; joy.dy = 0;
+  joyBase.classList.add('hidden');
+}
+canvas.addEventListener('pointerup', joyEnd);
+canvas.addEventListener('pointercancel', joyEnd);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- UI wiring ----------
+function updateHUD() {
+  gemEl.textContent = '💎 ' + collected + '/' + GEM_TOTAL;
+  scoreEl.textContent = '⭐ ' + score;
+}
+function toggleMute() {
+  muted = !muted;
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+}
+function startGame() {
+  initAudio();
+  genWorld();
+  state = 'playing';
+  score = 0; collected = 0; elapsed = 0; shake = 0;
+  document.getElementById('titleScreen').classList.add('hidden');
+  document.getElementById('winScreen').classList.add('hidden');
+  document.getElementById('pauseScreen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  const hint = document.getElementById('hint');
+  hint.classList.remove('hidden');
+  hint.style.opacity = '1';
+  setTimeout(() => { hint.style.opacity = '0'; }, 6000);
+  updateHUD();
+  startSfx();
+}
+function togglePause() {
+  if (state === 'playing') {
+    state = 'paused';
+    document.getElementById('pauseScreen').classList.remove('hidden');
+  } else if (state === 'paused') {
+    state = 'playing';
+    document.getElementById('pauseScreen').classList.add('hidden');
+  }
+}
+document.getElementById('playBtn').addEventListener('click', startGame);
+document.getElementById('againBtn').addEventListener('click', startGame);
+document.getElementById('resumeBtn').addEventListener('click', togglePause);
+muteBtn.addEventListener('click', () => { initAudio(); toggleMute(); });
+
+// ---------- Main loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (state !== 'paused') update(dt);
+  draw();
+  if (state === 'playing') timerEl.textContent = '⏱ ' + fmtTime(elapsed);
+  requestAnimationFrame(loop);
+}
+
+genWorld(); // title-screen attract background
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
